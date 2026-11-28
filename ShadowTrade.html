@@ -1,0 +1,139 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>H3 Desk</title>
+<style>
+:root{--bg:#f4efe2;--card:#fffcf3;--ink:#1d1708;--mut:#7b6e4e;--gold:#8f6c0c;--line:#e0d4b0;--up:#08844a;--dn:#c1302a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0a0a0c;--card:#141319;--ink:#f3ecd9;--mut:#988f78;--gold:#e8c05c;--line:#2b2922;--up:#36d27f;--dn:#ff5b53}}
+:root[data-theme=dark]{--bg:#0a0a0c;--card:#141319;--ink:#f3ecd9;--mut:#988f78;--gold:#e8c05c;--line:#2b2922;--up:#36d27f;--dn:#ff5b53}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.w{max-width:600px;margin:auto;padding:12px}
+h1{font:800 22px/1 Georgia,serif;margin:4px 0 2px;color:var(--gold)}
+.l{color:var(--mut);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.r{display:flex;gap:6px;align-items:center;margin-top:8px}.r>*{flex:1;min-width:0}
+button,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:40px;width:100%}
+textarea{font-family:ui-monospace,Menlo,monospace;resize:vertical}
+button{cursor:pointer;font-weight:600}.btn{background:var(--gold);color:var(--bg);border-color:var(--gold)}
+.rp{white-space:pre-wrap;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:8px}.rp b{color:var(--gold)}
+.hl{list-style:none;margin:6px 0 0;padding:0;font:12.5px ui-monospace,Menlo,monospace}.hl li{display:flex;justify-content:space-between;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer}.hl li.on{background:var(--bg);color:var(--gold)}
+.up{color:var(--up)}.dn{color:var(--dn)}
+</style></head><body><div class="w">
+<h1>H3 DESK</h1><div class="l">Send a closed H3 candle. Get the recap, the read, how last plan scored, and the next open plan.</div>
+
+<section class="card" style="margin-top:10px">
+<textarea id="in" rows="4" placeholder="4168&#10;4175&#10;4154&#10;4164"></textarea>
+<div class="l" style="margin-top:4px">Open, high, low, close in that order. Paste several candles (4 numbers each, oldest first) to load history.</div>
+<div class="r"><button class="btn" id="an">Analyze</button><button id="un">Undo last</button><button id="cl">Clear</button></div>
+<div class="l" id="ms" style="margin-top:6px"></div>
+</section>
+
+<section class="card" id="oc" hidden>
+<div class="r" style="margin-top:0"><div class="l" style="flex:2">Next open (blank uses the last close)</div><input id="no" inputmode="decimal" placeholder="auto"></div>
+<div class="rp" id="out"></div>
+<div class="r"><button class="btn" id="sh">Share to Meta AI</button><button id="cp">Copy report</button></div>
+<div class="l" id="am" style="margin-top:6px">Meta AI has no live link to this page. It only sees the text you send, so treat its answer as a second opinion.</div>
+</section>
+
+<section class="card" id="lv" hidden>
+<div class="l">Live H3: track the candle as it forms against the plan</div>
+<div class="r"><input id="lo" inputmode="decimal" placeholder="H3 open"><button id="ls">Start</button></div>
+<div class="r"><input id="lq" inputmode="decimal" placeholder="Price now"><button class="btn" id="la">Add price</button></div>
+<div class="rp" id="lt"></div>
+<div class="r"><button id="lc" hidden>Close H3 and analyze</button></div>
+</section>
+
+<section class="card" id="hc" hidden><div class="l">Candles (tap one to read it)</div><ul class="hl" id="hl"></ul></section>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const r5=v=>Math.round(v/5)*5,n1=v=>String(Math.round(v*10)/10),sg=v=>(v>0?'+':v<0?'-':'')+n1(Math.abs(v));
+let H=[],sel=-1,LV=null;
+try{H=JSON.parse(localStorage.getItem('h3d')||'[]');sel=H.length-1}catch(e){}
+const save=()=>{try{localStorage.setItem('h3d',JSON.stringify(H))}catch(e){}};
+
+function plan(i){
+ const x=H[i],p=H[i-1],up=x.h-x.o,dn=x.o-x.l,rg=x.h-x.l,pos=rg?(x.c-x.l)/rg:.5;
+ let s=(dn>=2*up&&dn>0?-1:up>=2*dn&&up>0?1:0)+(pos<.33?-1:pos>.67?1:0);
+ if(p){if(x.h<p.h&&x.l<p.l)s--;else if(x.h>p.h&&x.l>p.l)s++}
+ const side=s<=-1?-1:s>=1?1:0,f=pos<.33&&side<0||pos>.67&&side>0?[.3,.6]:[.5,1],m=Math.max(dn,5),g=Math.max(rg,5),P={side,s,x,p,up,dn,rg,pos};
+ if(side<0){const oh=x.h-x.c;P.zlo=Math.round(x.c+f[0]*oh);P.zhi=Math.max(Math.round(x.c+f[1]*oh),P.zlo+2);P.sl=r5(P.zhi+10);
+  const t2=r5(x.l-m);P.tps=[x.l,t2,r5(t2-g)];P.inv=x.h+5}
+ else if(side>0){const ol=x.c-x.l;P.zhi=Math.round(x.c-f[0]*ol);P.zlo=Math.min(Math.round(x.c-f[1]*ol),P.zhi-2);P.sl=r5(P.zlo-10);
+  const t2=r5(x.h+Math.max(up,5));P.tps=[x.h,t2,r5(t2+g)];P.inv=x.l-5}
+ return P}
+
+function exec(P,x){
+ if(!P.side)return{L:['- *Last plan was WAIT, so there was nothing to score.*'],fill:0,stop:0,hit:0};
+ const S=P.side<0,fill=S?x.h>=P.zlo:x.l<=P.zhi,full=S?x.h>=P.zhi:x.l<=P.zlo,stop=S?x.h>=P.sl:x.l<=P.sl,hit=P.tps.map(t=>S?x.l<=t:x.h>=t),e=S?x.h:x.l,a=S?x.l:x.h;
+ const L=['- *We said '+(S?'SELL ':'BUY ')+P.zlo+'-'+P.zhi+' = '+(S?'High':'Low')+' was '+n1(e)+' = '+(full?'ZONE FILLED':fill?'PARTIAL FILL':'NOT FILLED, '+n1(Math.abs(e-(S?P.zlo:P.zhi)))+' short of the zone')+'*',
+  '- *SL '+P.sl+' = '+(stop?'TOUCHED':'safe by '+n1(Math.abs(P.sl-e)))+'*'];
+ P.tps.forEach((t,k)=>L.push('- *TP'+(k+1)+' '+n1(t)+' = '+(S?'Low ':'High ')+n1(a)+' = '+(hit[k]?'HIT':n1(Math.abs(a-t))+' away')+'*'));
+ if(fill&&stop&&hit.some(Boolean))L.push('- *Stop and a target both touched. OHLC cannot show the order, check the lower timeframe.*');
+ return{L,fill,stop,hit:hit.some(Boolean)}}
+
+function report(i,no){
+ const P=plan(i),x=P.x,p=P.p,pc=Math.floor(P.pos*100),o=[];let ex=null,title=x.c>x.o?'BULL CLOSE':x.c<x.o?'BEAR CLOSE':'DOJI';
+ if(i>0){ex=exec(plan(i-1),x);const q=plan(i-1);if(q.side){title=ex.hit&&!ex.stop?'PLAN HIT':ex.stop&&!ex.hit?'STOPPED OUT':!ex.fill?'NO FILL':title}}
+ o.push('*'+n1(x.o)+' / '+n1(x.h)+' / '+n1(x.l)+' / '+n1(x.c)+' - '+title+'*','',
+  '- *'+sg(P.up)+' high / '+sg(-P.dn)+' low / '+sg(x.c-x.o)+' close*','- *'+sg(x.c-x.h)+' off high / '+sg(x.c-x.l)+' off low*','- *Range '+n1(P.rg)+'*','');
+ if(ex)o.push('*EXECUTION RECAP:*','',...ex.L,'');
+ const bear=P.dn>=2*P.up&&P.dn>0,bull=P.up>=2*P.dn&&P.up>0;
+ o.push('*READ:*','');
+ o.push(bear?'- *'+sg(P.up)+' high / '+sg(-P.dn)+' low = '+(P.up?n1(P.dn/P.up)+'x more downside':'no upside at all')+' = sellers still control*':bull?'- *'+sg(P.up)+' high / '+sg(-P.dn)+' low = '+(P.dn?n1(P.up/P.dn)+'x more upside':'no downside at all')+' = buyers still control*':'- *'+sg(P.up)+' high / '+sg(-P.dn)+' low = balanced, neither side dominates*');
+ o.push(P.pos<.33?'- *Close in the bottom '+pc+'% of the range = bears won, lean down*':P.pos>.67?'- *Close in the top '+(100-pc)+'% of the range = bulls won, lean up*':'- *Close middle '+pc+'% = '+(bear?'bounce after breakdown = bear flag':bull?'pullback after rally = bull flag':'balance')+'*');
+ if(p){const lh=x.h<p.h&&x.l<p.l,hh=x.h>p.h&&x.l>p.l;
+  if(lh)o.push('- *Lower high + lower low = bear trend confirmed*');else if(hh)o.push('- *Higher high + higher low = bull trend confirmed*');
+  else if(x.h>p.h&&x.l<p.l)o.push('- *Outside bar = range grew both ways*');else if(x.h<p.h&&x.l>p.l)o.push('- *Inside bar = compression*');
+  if(x.l<p.l)o.push('- *'+n1(x.l)+' = new low broke '+n1(p.l)+' by '+sg(x.l-p.l)+' = support gone*');
+  if(x.h>p.h)o.push('- *'+n1(x.h)+' = new high cleared '+n1(p.h)+' by '+sg(x.h-p.h)+' = resistance gone*');
+  if(P.rg>2*p.rg)o.push('- *Range '+n1(P.rg)+' vs '+n1(p.rg)+' = 2x expansion = direction change risk*')}
+ const N=no??x.c,S=P.side<0;o.push('','*NEXT OPEN '+n1(N)+' - REAL TIME:*','');
+ if(!P.side)o.push('- *NO EDGE: the signals conflict. WAIT.*','- *Close above '+n1(x.h)+' = bull. Close below '+n1(x.l)+' = bear.*');
+ else{
+  o.push('- *'+(S?'SELL ':'BUY ')+P.zlo+'-'+P.zhi+'* = '+sg(P.zlo-N)+' to '+sg(P.zhi-N)+' from open, '+(S?n1(x.h)+' wall':n1(x.l)+' floor')+' + '+n1(x.o)+' open',
+   '- SL '+P.sl+' = '+sg(P.sl-N)+' from open');
+  P.tps.forEach((t,k)=>{const a=Math.abs(t-P.zlo),b=Math.abs(t-P.zhi),d=[a,b].sort((u,v)=>u-v);o.push('- TP'+(k+1)+' '+n1(t)+' = '+(S?'-':'+')+n1(d[0])+' to '+(S?'-':'+')+n1(d[1])+' from the zone')});
+  o.push('',S?'Buyers need '+n1(P.inv)+'+ close to kill bear.':'Sellers need '+n1(P.inv)+' or lower close to kill bull.');
+  if(S?N>=P.zlo:N<=P.zhi)o.push('Open is already inside or past the zone: do not chase, wait for a retest.')}
+ o.push('','Send next OPEN.');return o.join('\n')}
+
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;'),bold=s=>esc(s).replace(/\*(.+?)\*/g,'<b>$1</b>');
+function cur(){if(sel<0)return null;const no=parseFloat($('#no').value);return report(sel,sel===H.length-1?(no>0?no:undefined):H[sel+1]?.o)}
+function draw(){
+ const has=H.length>0;['#oc','#lv','#hc'].forEach(s=>$(s).hidden=!has);
+ if(!has)return;if(sel<0||sel>=H.length)sel=H.length-1;
+ $('#out').innerHTML=bold(cur());
+ $('#hl').innerHTML=H.map((x,i)=>'<li data-i="'+i+'" class="'+(i===sel?'on':'')+'"><span>'+(i+1)+'. '+n1(x.o)+' / '+n1(x.h)+' / '+n1(x.l)+' / '+n1(x.c)+'</span><b class="'+(x.c>=x.o?'up':'dn')+'">'+sg(x.c-x.o)+'</b></li>').join('');
+ document.querySelectorAll('#hl li').forEach(li=>li.onclick=()=>{sel=+li.dataset.i;draw()});
+ if(!$('#lo').value&&!LV)$('#lo').placeholder='H3 open (last close '+n1(H[H.length-1].c)+')';
+ live()}
+function live(){
+ const t=$('#lt');$('#lc').hidden=!LV;if(!LV){t.textContent='';return}
+ const P=plan(H.length-1),S=P.side<0,pr=LV.p,L=['*Price '+n1(pr)+'* | since open '+sg(LV.h-LV.o)+' high, '+sg(LV.l-LV.o)+' low'];
+ if(!P.side)L.push('Plan is WAIT. Watching for a close above '+n1(P.x.h)+' or below '+n1(P.x.l)+'.');
+ else{const z=S?(pr<P.zlo?n1(P.zlo-pr)+' below the zone':pr<=P.zhi?'INSIDE the '+(S?'sell':'buy')+' zone':n1(pr-P.zhi)+' above the zone'):(pr>P.zhi?n1(pr-P.zhi)+' above the zone':pr>=P.zlo?'INSIDE the buy zone':n1(P.zlo-pr)+' below the zone');
+  L.push('Plan '+(S?'SELL ':'BUY ')+P.zlo+'-'+P.zhi+': price is '+z,...exec(P,{h:LV.h,l:LV.l}).L.slice(1))}
+ t.innerHTML=bold(L.join('\n'))}
+function add(txt){
+ const n=(txt.match(/\d+(?:\.\d+)?/g)||[]).map(Number);
+ if(n.length<4||n.length%4)return msg('Found '+n.length+' numbers. I need groups of four: open, high, low, close.');
+ const add=[];for(let i=0;i<n.length;i+=4){const[o,h,l,c]=n.slice(i,i+4);
+  if(h<Math.max(o,c)||l>Math.min(o,c))return msg('Candle '+(i/4+1)+' looks wrong: the high must be the top and the low the bottom ('+[o,h,l,c].join(' / ')+').');add.push({o,h,l,c})}
+ H.push(...add);H=H.slice(-60);sel=H.length-1;save();$('#in').value='';$('#no').value='';msg('');draw()}
+const msg=m=>{$('#ms').textContent=m};
+$('#an').onclick=()=>add($('#in').value);
+$('#un').onclick=()=>{H.pop();sel=H.length-1;save();draw()};
+$('#cl').onclick=()=>{H=[];sel=-1;LV=null;save();draw()};
+$('#no').oninput=()=>{if(sel===H.length-1)draw()};
+$('#ls').onclick=()=>{const v=parseFloat($('#lo').value)||H[H.length-1].c;LV={o:v,h:v,l:v,p:v};$('#lo').value=n1(v);live()};
+$('#la').onclick=()=>{const v=parseFloat($('#lq').value);if(!(v>0))return;if(!LV)LV={o:v,h:v,l:v,p:v};LV.p=v;LV.h=Math.max(LV.h,v);LV.l=Math.min(LV.l,v);$('#lq').value='';live()};
+$('#lq').onkeydown=e=>{if(e.key==='Enter')$('#la').click()};
+$('#lc').onclick=()=>{if(!LV)return;H.push({o:LV.o,h:LV.h,l:LV.l,c:LV.p});LV=null;$('#lo').value='';sel=H.length-1;save();draw()};
+const txt=()=>cur().replace(/\n{3,}/g,'\n\n');
+async function cp(x){try{await navigator.clipboard.writeText(x);$('#am').textContent='Copied.'}catch(e){const a=document.createElement('textarea');a.value=x;document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(z){}a.remove();$('#am').textContent=ok?'Copied.':'Copy was blocked here. Select the report text and copy it by hand.'}}
+$('#cp').onclick=()=>cp(txt());
+$('#sh').onclick=async()=>{const x=txt()+'\n\nSecond opinion please: what would invalidate this plan, and what news around this time could break it? Under 100 words, then a one-line verdict: take, wait or skip.';
+ try{if(navigator.share){await navigator.share({text:x});return}}catch(e){if(e&&e.name==='AbortError')return}cp(x)};
+draw();
+</script></body></html>
